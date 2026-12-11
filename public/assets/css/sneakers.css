@@ -542,7 +542,23 @@ body::after { content: none; }
 
 /* [ ] Select Option: the command line inside the brackets */
 .prompt-tail { white-space: pre; }
-#monitor[data-bracket] .field { flex: none; width: calc(var(--advance) * 1em); min-width: 0; }
+#monitor[data-bracket] .field { flex: none; width: calc(var(--advance) * var(--field, 1) * 1em); min-width: 0; }
+
+/* a passcode doesn't show, only the cursor moving along */
+#monitor[data-secret] #command { color: transparent; }
+
+/* the Fed's inner screens: a line that answers you, the way back to tap,
+   and each line of a new screen a moment after the one above */
+#display .notice { color: var(--phosphor-bright); }
+#display .return { all: unset; white-space: pre; cursor: pointer; }
+#display .return:hover,
+#display .return:focus-visible { background: var(--phosphor); color: var(--screen); text-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #display .arriving { animation: arrive 1ms steps(1) both; animation-delay: calc(var(--n) * 24ms); }
+
+  @keyframes arrive { from { opacity: 0; } }
+}
 
 /* the drawn screens fill the glass, the ciphertext over them */
 #monitor[data-remote="grid"] #display,

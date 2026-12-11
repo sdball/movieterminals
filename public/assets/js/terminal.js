@@ -23,6 +23,7 @@
       clearOnCommand: false,     // wipe the screen on each command (Alien)
       echo: true,                // print the prompt and command after Enter
                                  // (or a function that says whether, per line)
+      keep: () => true,          // whether the line goes into the history
       typingSpeed: 60,           // ms per character for t.run()
       cursor: "blink",           // or "steady"
       name: "alien",             // keeps this terminal's history apart from others'
@@ -206,7 +207,7 @@
     state.at = state.history.length;
 
     function remember(line) {
-      if (!line || line === state.history[state.history.length - 1]) return;
+      if (!line || (o.keep && !o.keep()) || line === state.history[state.history.length - 1]) return;
       state.history.push(line);
       if (state.history.length > HISTORY_MAX) state.history.splice(0, state.history.length - HISTORY_MAX);
       try {

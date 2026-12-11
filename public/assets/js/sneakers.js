@@ -1290,9 +1290,13 @@
   //
   //   cipher(call)      fill the screen with ciphertext (async)
   //   decode(call)      churn that into the clear (async)
-  //   line(call, line)  a line typed at the decrypted screen; true if the
-  //                     screen took it. It's asked before anything else but
-  //                     the modem, so it can take digits, or "back".
+  //   line(call, line, typed)  a line typed at the decrypted screen; true
+  //                     if the screen took it. It's asked before anything
+  //                     else but the modem, so it can take digits, or
+  //                     "back". typed is the line before it was lowercased
+  //                     and lost its punctuation.
+  //   forget            true if what's typed there isn't worth keeping in
+  //                     the command line's history
   //   back(call)        go back a screen; true if there was one. Escape asks
   //                     this first, and hangs up if not.
   //   close(call)       the line dropped: put back what it changed
@@ -1403,7 +1407,7 @@
   const MODEM = /^(?:ath0?$|\+\+\+$|atd)/;
 
   function remote(t, line) {
-    if (!MODEM.test(line) && link.decoded && link.target.line?.(link, line)) return true;
+    if (!MODEM.test(line) && link.decoded && link.target.line?.(link, line, typed)) return true;
     if (HANG_UP.has(line)) return hangUp(t);
     const digits = dialed(line);
     if (digits) return dial(t, digits);
@@ -1536,11 +1540,13 @@
 
   // ---------- The terminal ----------
 
+  let typed = ""; // the line as it was typed, before the filter
   const t = Terminal.create({
     prompt: "> ",
     commands: routed,
     fallback,
     echo: () => !link,
+    keep: () => !(link?.decoded && link.target.forget),
     // Escape goes back a screen, or hangs up; with no call, it leaves the
     // console's fullscreen
     onEscape(t) {
@@ -1548,7 +1554,7 @@
       if (!(link.decoded && link.target.back?.(link))) hangUp(t);
     },
     unrecognized: () => "Bad command or file name",
-    filters: [(line) => line.toLowerCase().replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim()],
+    filters: [(line) => (typed = line).toLowerCase().replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim()],
     cps: 120,
     name: "sneakers",
   });
