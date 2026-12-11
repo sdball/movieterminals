@@ -81,7 +81,15 @@
     alert: null,                   // the node about to trip
     busy: false,                   // a shutdown or a restart is under way
     log: [],
+    failed: false,                 // a node has been down at some point
   };
+
+  // Boston sits between Providence and Manchester, and loses its lights
+  // when both are out
+  const [PROVIDENCE, MANCHESTER] = [0, 5];
+  desk.world.out = () => grid.up.filter((up) => !up).length;
+  desk.world.restored = () => grid.failed && !desk.world.out();
+  desk.world.bostonDark = () => !grid.up[PROVIDENCE] && !grid.up[MANCHESTER];
 
   const using = (i) => (LOAD[i] * grid.cal[i]) / 100;
   const live = (i) => (grid.ties ? NEIGHBORS[i].filter((n) => grid.up[n]) : []);
@@ -170,6 +178,7 @@
       for (const i of NODES) {
         if (!grid.up[i] || !(all || picked.includes(i))) continue;
         grid.up[i] = false;
+        grid.failed = true;
         grid.lost[i] = drop;
         if (all) say(`${NAMES[i]} NODE DOWN`);
         else note(`${NAMES[i]} NODE DOWN: ${using(i)} MW ${drop || !live(i).length ? "DROPPED" : "MOVED"}`);
@@ -357,6 +366,8 @@
   function calibratePanel() {
     const panel = svg("g", { class: "panel" });
     const key = (i, x, sign, by) => hot({ "aria-label": `${NAMES[i]} ${by > 0 ? "up" : "down"}` }, `cal ${i} ${by}`,
+      // a bigger target than it looks: the whole row, the percentage included
+      svg("rect", { class: "hit", x: by > 0 ? 185 : 128, y: ROW(i) - 22, width: by > 0 ? 26 : 57, height: 34 }),
       svg("rect", { class: "key", x, y: ROW(i) - 16, width: 18, height: 22, rx: 2 }), label(x + 9, ROW(i), sign, "key-label"));
     panel.values = NODES.map((i) => label(161, ROW(i), "", "value"));
     for (const i of NODES) panel.append(label(38, ROW(i), NAMES[i], "label"), panel.values[i], key(i, 166, "-", -20), key(i, 186, "+", 20));

@@ -551,6 +551,7 @@ body::after { content: none; }
    and each line of a new screen a moment after the one above */
 #display .notice { color: var(--phosphor-bright); }
 #display .return { all: unset; white-space: pre; cursor: pointer; }
+#display p:has(.return) { width: max-content; } /* or a narrow screen wraps before the button */
 #display .return:hover,
 #display .return:focus-visible { background: var(--phosphor); color: var(--screen); text-shadow: none; }
 
@@ -676,7 +677,7 @@ body::after { content: none; }
 .atc .plane.white text { fill: #f2f4ff; }
 .atc .plane.white path,
 .atc .plane.white line { stroke: #f2f4ff; }
-.atc .hit { fill: transparent; }
+.art .hit { fill: transparent; }
 .atc .vector { visibility: hidden; }
 .atc .picked .vector { visibility: visible; }
 .atc .plane.hot:hover text,

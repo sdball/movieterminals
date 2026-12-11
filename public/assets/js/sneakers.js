@@ -913,6 +913,7 @@
 
   // the far end answers: its screen takes over the monitor, encrypted
   async function connect(t, target) {
+    await wentBack;
     const call = (link = { target, up: () => link === call, ready: false, decoding: false, decoded: false });
     modemSync();
     monitor.dataset.remote = target.id;
@@ -962,7 +963,11 @@
   // has no Escape. Closing one another way goes back past its page, or if
   // it's under the other's, leaves it to be skipped on the way back.
 
+  // Going back takes the browser a moment, and a page opened before it's
+  // done would be the one closed, so a new call waits for it.
+
   const layers = new Set(); // what's open, in order: "call", "bare"
+  let wentBack = Promise.resolve();
   const shown = () => history.state?.layers ?? [];
 
   function opened(layer) {
@@ -973,8 +978,10 @@
 
   function closed(layer) {
     if (!layers.delete(layer)) return;
-    if (shown().at(-1) === layer) history.back();
-    else history.replaceState({ ...history.state, layers: [...layers] }, "");
+    if (shown().at(-1) === layer) {
+      wentBack = Promise.race([new Promise((resolve) => addEventListener("popstate", resolve, { once: true })), sleep(1000)]);
+      history.back();
+    } else history.replaceState({ ...history.state, layers: [...layers] }, "");
   }
 
   addEventListener("popstate", () => {
@@ -1309,6 +1316,9 @@
   // says their line for it, runs then, and is true. In the sandboxes, or
   // for something they let go, it's false, and the place does it.
   // desk.watching is true in the story, for a place with nothing to touch.
+  //
+  // desk.world is what the places can see of each other: each puts
+  // functions there that answer how things stand now.
 
   const desk = {
     get t() { return t; },
@@ -1317,6 +1327,7 @@
     seeded, projection, pathOf, label, hot, onAct,
     beep,
     watching: !silent,
+    world: {},
     hangUp: () => hangUp(t),
     objected(what, then) {
       const line = !silent && OBJECTIONS[link?.target.id]?.[what];

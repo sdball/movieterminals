@@ -76,6 +76,8 @@
   let picked = null; // the aircraft you're working
   let taken = false; // the tower has them
   let next = 0;      // the next callsign
+  let noticed = false; // the tower has ever had to
+  desk.world.towerNoticed = () => noticed;
 
   const flying = () => slots.map((slot) => slot.plane).filter(Boolean);
   const aircraft = (tag, type, at) => ({ tag, type, color: "green", route: [], land: false, ...at, toAlt: at.toAlt ?? at.alt, toHdg: at.hdg });
@@ -168,7 +170,7 @@
 
   // the tower sees it coming, and wants its scope back
   function takeBack(call, [a, b]) {
-    taken = true;
+    taken = noticed = true;
     picked = null;
     const [high, low] = a.alt >= b.alt ? [a, b] : [b, a];
     high.alt = high.toAlt = high.alt + 20;

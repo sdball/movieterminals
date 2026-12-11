@@ -12,7 +12,8 @@
   [3] The fax log. Two of the faxes say how operators log on, and which one
       is cleared to change the parameters: its station, its letters mixed up.
   [4] The twelve banks, their operators and stations. Closing a bank's line
-      stops its wires.
+      stops its wires. Boston goes off line with its lights, when the grid
+      does.
   [5] The parameters, for the cleared operator, logged on through
   [6] with the district and initials (09JL), and the station for a passcode.
 
@@ -154,6 +155,8 @@
     const number = String(i + 1).padStart(2, "0");
     return { number, city, operator, station, id: number + operator[0] + operator[3], open: true };
   });
+  const dark = (bank) => bank === BANKS[0] && desk.world.bostonDark();
+  const lineOf = (bank) => (dark(bank) ? "OFFLINE" : bank.open ? "OPEN" : "CLOSED");
   const CLEARED = "ASTRONOMERS"; // NO MORE STARS, in the fax
 
   const ACCOUNTS = [
@@ -276,7 +279,7 @@
         if (/^r$/i.test(text)) return void records();
         const picked = account(text);
         if (!picked) return "NO SUCH ACCOUNT.";
-        if (!picked.bank.open) return `LINE CLOSED: ${picked.bank.city}.`;
+        if (lineOf(picked.bank) !== "OPEN") return `LINE ${lineOf(picked.bank)}: ${picked.bank.city}.`;
         if (!picked.balance) return "THAT ACCOUNT IS EMPTY.";
         transfer({ from: picked });
       } }, notice);
@@ -287,7 +290,7 @@
         const picked = account(text);
         if (!picked) return "NO SUCH ACCOUNT.";
         if (picked === from) return "THAT IS THE SAME ACCOUNT.";
-        if (!picked.bank.open) return `LINE CLOSED: ${picked.bank.city}.`;
+        if (lineOf(picked.bank) !== "OPEN") return `LINE ${lineOf(picked.bank)}: ${picked.bank.city}.`;
         transfer({ from, to: picked });
       } });
     }
@@ -303,6 +306,8 @@
     open({ ...step, up, ask: "Transmit? Y/N", take(text) {
       if (/^n$/i.test(text)) return transfer({}, "NOT SENT.");
       if (!/^y$/i.test(text)) return "Y OR N.";
+      const lost = [from, to].find((account) => dark(account.bank)); // just now
+      if (lost) return transfer({}, `NOT SENT. LINE OFFLINE: ${lost.bank.city}.`);
       from.balance -= amount;
       to.balance += amount;
       const number = `${from.bank.number}${to.bank.number}-${String(++sent).padStart(4, "0")}`;
@@ -327,6 +332,11 @@
   function telelink() {
     const gained = (account) => account.balance - account.opened;
     const news = [];
+    const { out, restored, towerNoticed } = desk.world;
+    if (out() === 7) news.push(["NEW ENGLAND", "Dark from Albany to Portland.", "Each utility says it was another."]);
+    else if (out()) news.push(["NEW ENGLAND", "Some areas are without power.", "Crews are looking for a cause."]);
+    else if (restored()) news.push(["NEW ENGLAND", "The lights are back on. Nobody will say how."]);
+    if (towerNoticed()) news.push(["OAKLAND", "Controllers report a stranger on their scope.", "All aircraft are safe."]);
     if (RNC.balance < 100000) news.push(["WASHINGTON", "Republican National Committee says it is bankrupt.", "Treasurer asks for a recount of the money."]);
     for (const account of [AMNESTY, GREENPEACE, COLLEGE_FUND]) {
       if (gained(account) >= 100000000) news.push(["NEW YORK", `A large gift to ${account === AMNESTY ? "Amnesty International" : account === GREENPEACE ? "Greenpeace" : "the United Negro College Fund"}.`, "The donor did not leave a name."]);
@@ -405,13 +415,14 @@
       title: TITLES[4], tight: true,
       body: [
         `${pad(6)}NO  BANK            OPERATOR        STATION         LINE`,
-        ...BANKS.map(({ number, city, operator: who, station, open: up }) =>
-          `${pad(6)}${number}  ${city.padEnd(16)}${who.padEnd(16)}${station.padEnd(16)}${up ? "OPEN" : "CLOSED"}`),
+        ...BANKS.map((bank) =>
+          `${pad(6)}${bank.number}  ${bank.city.padEnd(16)}${bank.operator.padEnd(16)}${bank.station.padEnd(16)}${lineOf(bank)}`),
       ],
       ask: "Open or close line", size: 2,
       take(text) {
         const bank = BANKS[/^\d+$/.test(text) ? text - 1 : -1];
         if (!bank) return "NO SUCH BANK.";
+        if (dark(bank)) return `${bank.city} DOES NOT ANSWER.`;
         bank.open = !bank.open;
         interconnect(`${bank.city}: LINE ${bank.open ? "OPEN" : "CLOSED"}.`);
       },
