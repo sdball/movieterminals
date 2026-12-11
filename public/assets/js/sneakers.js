@@ -1308,6 +1308,7 @@
   // desk.objected(what, then) is the team stopping you: in the story it
   // says their line for it, runs then, and is true. In the sandboxes, or
   // for something they let go, it's false, and the place does it.
+  // desk.watching is true in the story, for a place with nothing to touch.
 
   const desk = {
     get t() { return t; },
@@ -1315,6 +1316,7 @@
     pick, CIPHER, churn, cellsOf, stream, picture,
     seeded, projection, pathOf, label, hot, onAct,
     beep,
+    watching: !silent,
     hangUp: () => hangUp(t),
     objected(what, then) {
       const line = !silent && OBJECTIONS[link?.target.id]?.[what];

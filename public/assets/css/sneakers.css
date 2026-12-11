@@ -676,6 +676,27 @@ body::after { content: none; }
 .atc .plane.white text { fill: #f2f4ff; }
 .atc .plane.white path,
 .atc .plane.white line { stroke: #f2f4ff; }
+.atc .hit { fill: transparent; }
+.atc .vector { visibility: hidden; }
+.atc .picked .vector { visibility: visible; }
+.atc .plane.hot:hover text,
+.atc .plane.hot:focus-visible text,
+.atc .plane.picked text { fill: #ffe46b; }
+.atc .plane.picked path,
+.atc .plane.picked line { stroke: #ffe46b; }
+.atc .plane.alerted text { fill: #ff5a3c; }
+.atc .plane.alerted path,
+.atc .plane.alerted line { stroke: #ff5a3c; }
+.atc .words { fill: #e4edff; font-size: 21px; paint-order: stroke; stroke: var(--screen); stroke-width: 6; }
+.atc .alert { fill: #ff5a3c; font-size: 26px; text-anchor: middle; white-space: pre; paint-order: stroke; stroke: var(--screen); stroke-width: 8; }
+.atc .hot:hover .strip,
+.atc .hot:focus-visible .strip,
+.atc .picked .strip { fill: #7474ff; }
+.atc .work text { fill: #ffb46c; font-size: 24px; }
+.atc .work .key { fill: #5050ee; stroke: #e5402a; stroke-width: 2; }
+.atc .work .key-label { font-size: 20px; text-anchor: middle; }
+.atc .work .hot:hover .key,
+.atc .work .hot:focus-visible .key { fill: #7474ff; }
 .atc .column { fill: none; stroke: #c8341f; stroke-width: 3; }
 .atc .strip { fill: #5050ee; stroke: #e5402a; stroke-width: 3; }
 .atc .split { stroke: #e5402a; stroke-width: 2; }
@@ -683,6 +704,10 @@ body::after { content: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .atc .plane { transition: transform 600ms steps(3); }
+  .atc .plane.alerted,
+  .atc .alert { animation: conflict 0.5s steps(1) infinite; }
+
+  @keyframes conflict { 50% { opacity: 0.45; } }
 }
 
 /* ---------- Carl's little black book ---------- */
