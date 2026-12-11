@@ -41,6 +41,9 @@ public/
   assets/js/alien.js         one film's commands
   assets/js/tron-alan.js
   assets/js/sneakers.js
+  assets/js/sneakers-fed.js  the systems the box dials, one each
+  assets/js/sneakers-grid.js
+  assets/js/sneakers-atc.js
 scripts/
   serve                      serve public/ locally
   check-links                fail on broken or root-absolute links

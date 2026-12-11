@@ -755,9 +755,9 @@
   // (555-01xx), with 1992's area codes: Culpeper was 703 until 1995, and
   // Oakland, where the Bay Area's approach control sat, 510 since 1991.
   //
-  // kind: a target answers with a screen to decrypt (TARGETS has it), a
+  // kind: a target answers with a screen to decrypt (see The far ends), a
   // voice answers and hangs up, a bbs is busy. A new target is an entry
-  // here and one in TARGETS.
+  // here, and a far end for it to reach.
   const BOOK = [
     { id: "fed", kind: "target", page: 0, name: "Fed Reserve transfer node", note: "Culpeper VA", number: "703-555-0142" },
     { id: "pizza", kind: "voice", page: 0, name: "Gino's Pizza", note: "open til 2", number: "415-555-0117" },
@@ -770,6 +770,7 @@
 
   const book = document.getElementById("book");
   const form = document.getElementById("inputline");
+  const command = document.getElementById("command");
   let running = false; // a number from the book is being typed in
 
   for (const [i, page] of [...book.querySelectorAll(".page")].entries()) {
@@ -824,7 +825,7 @@
   const DIALED = /^(?:atd[tp]?|dial|call)?\s*([\d\s()+-]+)$/;
   const HANG_UP = new Set(["ath", "ath0", "+++", "hang up", "hangup", "esc", "escape", "exit", "quit", "bye", "logoff", "disconnect", "turn it off", "shut it off", "off"]);
 
-  let link = null;     // the call: { target, ready, decoding, decoded, ... }
+  let link = null;     // the call: { target, up(), ready, decoding, decoded, ... }
   let dialing = false; // between ATDT and CONNECT
 
   function dialed(line) {
@@ -912,18 +913,18 @@
 
   // the far end answers: its screen takes over the monitor, encrypted
   async function connect(t, target) {
-    const call = (link = { target, ready: false, decoding: false, decoded: false });
+    const call = (link = { target, up: () => link === call, ready: false, decoding: false, decoded: false });
     modemSync();
     monitor.dataset.remote = target.id;
     opened("call");
     t.setPrompt("");
     t.clear();
     status.textContent = "CONNECT 2400";
-    await (target.id === "fed" ? fedCipher(t) : streamCipher(t, call));
+    await target.cipher(call);
     if (link !== call) return;
     call.ready = true;
     modemSync();
-    target.connected();
+    target.connected?.();
     // if nobody's on that last contact in a while, Whistler says so
     call.nudge = setTimeout(() => {
       if (link === call && !call.decoding) once(`${target.id} nudge`, ["WHISTLER", "That last contact, Mother."]);
@@ -941,8 +942,7 @@
     closed("call");
     modemSync();
     clearTimeout(call.nudge);
-    clearInterval(call.sweep);
-    bracket(false);
+    call.target.close?.(call);
     delete monitor.dataset.remote;
     t.setPrompt("> ");
     t.clear();
@@ -1100,7 +1100,7 @@
     modemSync();
     clearTimeout(call.nudge);
     call.target.decoding?.();
-    await (call.target.id === "fed" ? decodeFed(call) : decodeArt(call));
+    await call.target.decode(call);
     if (link !== call) return;
     call.decoded = true;
     modemSync();
@@ -1112,117 +1112,12 @@
     }, 30000);
   }
 
-  // ---------- The Federal Reserve ----------
-  // Pale green ciphertext, then the film's text screen, 80 columns across,
-  // whose last line becomes the command line: [ ] Select Option.
+  // ---------- The drawn screens ----------
+  // For the grid and air traffic control: blue ciphertext streams down the
+  // whole screen; on the decode it clears away, a character at a time, as
+  // the picture comes up behind it.
 
-  const pad = (n) => " ".repeat(n);
-  const FED = [
-    `DATANET PROC RECORD:  45-3456-W-3452${pad(28)}Transnet on/xc-3`,
-    "",
-    `${pad(25)}FEDERAL RESERVE TRANSFER NODE`,
-    "",
-    `${pad(29)}National Headquarters`,
-    "",
-    `${pad(6)}************  Remote Systems Network Input Station    ************`,
-    `${pad(6)}${"=".repeat(66)}`,
-    "",
-    `${pad(9)}[1] Interbank Funds Transfer  (Code Prog: 485-GWU)`,
-    `${pad(9)}[2] International Telelink Access  (Code Lim: XRP-262)`,
-    `${pad(9)}[3] Remote Facsimile Send/Receive  (Code Tran:  2LZP-517)`,
-    `${pad(9)}[4] Regional Bank Interconnect  (Security Code:  47-B34)`,
-    `${pad(9)}[5] Update System Parameters  (Entry Auth. Req.)`,
-    `${pad(9)}[6] Remote Operator Logon/Logoff`,
-    "",
-    `${pad(6)}${"=".repeat(66)}`,
-    "",
-    `${pad(22)}[ ] Select Option or ESC to Abort`,
-  ];
-  const SELECT = FED.at(-1).indexOf("[");
-
-  // runs of junk, the shape of a screen, as the film shows it before the decode
-  async function fedCipher(t) {
-    const shape = [[0, 34, 30, 14], [0, 26], [], [14, 22], [], [0, 58], [2, 61], [0, 55], [0, 63], [3, 52], [0, 60], [0, 44], [], [8, 48], [], [20, 30]];
-    const junk = (n) => Array.from({ length: n }, () => (rand(7) ? pick(CIPHER) : " ")).join("");
-    const lines = shape.map(([at, length, gap, more]) =>
-      at == null ? "" : el("p", { class: "cipher" }, pad(at) + junk(length) + (gap ? pad(gap) + junk(more) : "")));
-    await t.type(lines, { by: "line", lineDelay: 90 });
-  }
-
-  async function decodeFed(call) {
-    t.hold(); // the command line comes back as the screen's last line
-    t.clear();
-    const cells = [];
-    const lines = FED.map((line) => cellsOf(line, cells, (ch) => ch));
-    for (const cell of cells) cell.node.textContent = "";
-    t.print(...lines);
-    await churn(cells, () => link === call);
-    if (link === call) {
-      lines.at(-1).remove();
-      bracket(true);
-    }
-    t.release();
-  }
-
-  // the command line inside the brackets: one cell, the way a form's
-  // field works, so a key overwrites what's there and the cursor stays on it
-  const tail = form.querySelector(".prompt-tail");
-  const command = document.getElementById("command");
-  let boxed = false;
-
-  function bracket(on) {
-    boxed = on;
-    if (on) {
-      monitor.dataset.bracket = "";
-      t.setPrompt(pad(SELECT) + "[");
-      tail.textContent = FED.at(-1).slice(SELECT + 2);
-      command.value = "";
-    } else {
-      delete monitor.dataset.bracket;
-      tail.textContent = "";
-    }
-  }
-
-  const onCell = () => {
-    if (boxed && (command.selectionStart || command.selectionEnd)) command.setSelectionRange(0, 0);
-  };
-
-  // what's typed lands before the caret, so it's the one to keep
-  command.addEventListener("input", () => {
-    if (boxed && command.value.length > 1) command.value = command.value[(command.selectionStart || 1) - 1];
-    onCell();
-  });
-  document.addEventListener("selectionchange", () => {
-    if (document.activeElement === command) onCell();
-  });
-
-  // Backspace and Delete blank the cell; the history has nothing that fits
-  form.addEventListener("keydown", (e) => {
-    if (!boxed || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Backspace" || e.key === "Delete") {
-      e.preventDefault();
-      command.value = "";
-      command.dispatchEvent(new Event("input"));
-    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
-
-  const FED_CHOICES = {
-    1: ["BISHOP", "Nobody moves any money."],
-    2: ["CARL", "Who are we gonna call, Switzerland?"],
-    3: ["WHISTLER", "Fax them what? Our phone number?"],
-    4: ["CREASE", "That's people's savings, Mother. Leave it."],
-    5: ["BISHOP", "Don't touch the parameters."],
-    6: ["WHISTLER", "Log on and there's a record we were here."],
-  };
-
-  // ---------- The grid and air traffic control ----------
-  // Blue ciphertext streams down the whole screen; on the decode it clears
-  // away, a character at a time, as the picture comes up behind it.
-
-  async function streamCipher(t, call) {
+  async function stream(call) {
     const box = el("div", { class: "remote-screen" });
     const junk = el("div", { class: "junk", "aria-hidden": "true" });
     box.append(junk);
@@ -1232,7 +1127,7 @@
     const cols = Math.max(20, Math.floor(junk.clientWidth / (size * parseFloat(style.getPropertyValue("--advance")))));
     const count = Math.max(8, Math.floor(junk.clientHeight / (size * parseFloat(style.getPropertyValue("--leading")))));
     Object.assign(call, { box, junk, rows: [] });
-    for (let i = 0; i < count && link === call; i++) {
+    for (let i = 0; i < count && call.up(); i++) {
       const row = Array.from({ length: cols }, () => (rand(6) ? pick(CIPHER) : " ")).join("");
       call.rows.push(row);
       junk.append(el("p", null, row));
@@ -1240,15 +1135,14 @@
     }
   }
 
-  async function decodeArt(call) {
-    const art = call.target.draw(call);
+  async function picture(call, art) {
     art.classList.add("art");
     art.style.opacity = 0;
     call.box.prepend(art);
     const cells = [];
     call.junk.replaceChildren(...call.rows.map((row) => cellsOf(row, cells, () => " ")));
     // the picture flickers up as the junk goes
-    await churn(cells, () => link === call, (k) => {
+    await churn(cells, call.up, (k) => {
       art.style.opacity = k >= 1 ? 1 : Math.max(0, Math.min(1, (k - 0.15) / 0.6)) * (0.7 + Math.random() * 0.3);
     });
     call.junk.remove();
@@ -1304,257 +1198,6 @@
     });
   }
 
-  // New England, roughly, for the power grid: the coast from New York
-  // around to Maine, Long Island and the islands, two rivers, the states
-  const NEW_ENGLAND = {
-    coast: [[-74.9, 40.4], [-74.0, 40.4], [-74.02, 40.7], [-73.8, 40.82], [-73.68, 40.96], [-73.54, 41.03], [-73.41, 41.08], [-73.18, 41.15], [-72.92, 41.25], [-72.68, 41.27], [-72.36, 41.28], [-72.09, 41.32], [-71.95, 41.33], [-71.86, 41.31], [-71.49, 41.36], [-71.45, 41.45], [-71.43, 41.57], [-71.4, 41.7], [-71.4, 41.82], [-71.36, 41.78], [-71.27, 41.67], [-71.15, 41.7], [-71.2, 41.6], [-71.2, 41.46], [-71.08, 41.5], [-70.92, 41.6], [-70.8, 41.65], [-70.7, 41.75], [-70.62, 41.73], [-70.67, 41.53], [-70.6, 41.55], [-70.28, 41.63], [-70.07, 41.67], [-69.95, 41.67], [-69.93, 41.8], [-69.97, 41.93], [-70.03, 42.02], [-70.15, 42.07], [-70.24, 42.06], [-70.18, 42.03], [-70.08, 41.95], [-70.03, 41.9], [-70.05, 41.77], [-70.2, 41.74], [-70.32, 41.72], [-70.5, 41.77], [-70.62, 41.92], [-70.68, 42.03], [-70.72, 42.2], [-70.8, 42.25], [-70.9, 42.3], [-71.0, 42.27], [-71.05, 42.35], [-70.97, 42.38], [-70.92, 42.43], [-70.87, 42.47], [-70.83, 42.5], [-70.85, 42.55], [-70.66, 42.6], [-70.6, 42.66], [-70.77, 42.7], [-70.8, 42.82], [-70.8, 42.92], [-70.74, 43.0], [-70.73, 43.07], [-70.6, 43.15], [-70.58, 43.25], [-70.45, 43.36], [-70.35, 43.45], [-70.2, 43.56], [-70.24, 43.66], [-70.17, 43.8], [-69.95, 43.85], [-69.82, 43.85], [-69.63, 43.85], [-69.5, 43.84], [-69.35, 43.98], [-69.1, 44.1], [-69.06, 44.2], [-69.0, 44.42], [-68.8, 44.45], [-68.6, 44.4], [-68.3, 44.3], [-68.0, 44.4], [-67.6, 44.5], [-66.9, 44.8]],
-    beyond: [[-66.9, 45.5], [-74.9, 45.5]],
-    islands: [
-      [[-74.0, 40.58], [-73.6, 40.58], [-73.2, 40.63], [-72.8, 40.75], [-72.4, 40.85], [-71.86, 41.07], [-72.1, 41.03], [-72.3, 41.15], [-72.6, 41.0], [-73.0, 40.95], [-73.5, 40.9], [-73.78, 40.8], [-73.95, 40.72]],
-      [[-70.83, 41.35], [-70.6, 41.47], [-70.45, 41.4], [-70.6, 41.34]],
-      [[-70.25, 41.3], [-70.0, 41.29], [-69.97, 41.25], [-70.15, 41.24]],
-    ],
-    rivers: [
-      [[-74.02, 40.7], [-73.93, 41.0], [-73.95, 41.3], [-73.97, 41.7], [-73.9, 42.0], [-73.8, 42.4], [-73.75, 42.65], [-73.68, 43.0], [-73.6, 43.3], [-73.75, 43.6], [-73.9, 44.0]],
-      [[-72.35, 41.28], [-72.6, 41.55], [-72.65, 41.77], [-72.6, 42.1], [-72.58, 42.5], [-72.5, 42.75], [-72.42, 43.15], [-72.3, 43.6], [-72.05, 44.1], [-71.7, 44.5]],
-    ],
-    borders: [
-      [[-73.66, 41.0], [-73.52, 41.1], [-73.48, 41.65], [-73.5, 42.05], [-73.27, 42.75], [-73.25, 43.57], [-73.4, 43.7], [-73.35, 44.5]],
-      [[-73.5, 42.05], [-71.8, 42.02], [-71.79, 41.33]],
-      [[-71.8, 42.02], [-71.38, 42.02], [-71.38, 41.9], [-71.34, 41.73], [-71.12, 41.5]],
-      [[-73.27, 42.75], [-72.46, 42.73], [-71.3, 42.7], [-71.05, 42.84], [-70.82, 42.87]],
-      [[-70.7, 43.08], [-70.97, 43.35], [-70.99, 43.8], [-71.08, 44.5]],
-    ],
-  };
-
-  // the panel's nodes, and where the first seven are
-  const GRID_NODES = [
-    ["PROVIDENCE NODE", [-71.41, 41.82]], ["MANSFIELD NODE", [-72.23, 41.79]], ["SPRINGFIELD NODE", [-72.59, 42.1]],
-    ["AMHERST NODE", [-72.52, 42.37]], ["PORTLAND NODE", [-70.26, 43.66]], ["MANCHESTER NODE", [-71.46, 42.99]],
-    ["ALBANY NODE", [-73.76, 42.65]], ["AREA SUBSTATION"], ["REGIONAL NETWORK"], ["SYSTEM SHUTDOWN"],
-  ];
-  const FEEDERS = [[6, 2], [2, 1], [1, 0], [2, 3], [3, 5], [5, 4], [0, 5]];
-  const GRID_BUTTONS = ["REPORTS", "STAT SHUT-DOWN", "POWER CALIBRATE", "CONTROL FUNCTIONS", "EXIT"];
-
-  function drawGrid() {
-    const art = svg("svg", { viewBox: "0 0 800 600", class: "grid", role: "group", "aria-label": "U. S. Department of Energy, New England States Power Distribution Grid: emergency shutdown options" });
-    art.append(
-      svg("rect", { class: "frame", x: 5, y: 5, width: 790, height: 590, rx: 8 }),
-      label(400, 50, "U. S. Department of Energy", "title"),
-      label(400, 80, "New England States Power Distribution Grid", "subtitle"),
-      label(400, 116, "EMERGENCY SHUTDOWN OPTIONS", "alarm"),
-      svg("line", { class: "frame", x1: 5, y1: 132, x2: 795, y2: 132 }),
-    );
-
-    // the map
-    const box = { x: 228, y: 146, width: 550, height: 374 };
-    const project = projection({ ...box, west: -74.75, north: 44.3, south: 40.5 });
-    const map = svg("g", { class: "map", "aria-hidden": "true" });
-    const clip = svg("clipPath", { id: "grid-map" });
-    clip.append(svg("rect", box));
-    const land = svg("clipPath", { id: "grid-land" });
-    const shapes = [pathOf([...NEW_ENGLAND.coast, ...NEW_ENGLAND.beyond], project, true), ...NEW_ENGLAND.islands.map((island) => pathOf(island, project, true))];
-    for (const d of shapes) land.append(svg("path", { d }));
-    map.append(clip, land);
-    const inside = svg("g", { "clip-path": "url(#grid-map)" });
-    for (let y = box.y + 8; y < box.y + box.height; y += 12) inside.append(svg("line", { class: "sea", x1: box.x, y1: y, x2: box.x + box.width, y2: y }));
-    for (const d of shapes) inside.append(svg("path", { class: "land", d }));
-
-    // the lines: a maze of them, on land only
-    const random = seeded(1992);
-    let maze = "";
-    for (let i = 0; i < 620; i++) {
-      let x = box.x + random() * box.width;
-      let y = box.y + random() * box.height;
-      maze += `M${x.toFixed(0)} ${y.toFixed(0)}`;
-      let across = random() < 0.5;
-      for (let leg = 0; leg < 2 + Math.floor(random() * 3); leg++) {
-        const run = (6 + random() * 22) * (random() < 0.5 ? -1 : 1);
-        if (across) x += run;
-        else y += run;
-        maze += `${across ? "H" : "V"}${(across ? x : y).toFixed(0)}`;
-        across = !across;
-      }
-    }
-    inside.append(svg("path", { class: "maze", d: maze, "clip-path": "url(#grid-land)" }));
-    for (const d of shapes) inside.append(svg("path", { class: "coast", d }));
-    for (const river of NEW_ENGLAND.rivers) inside.append(svg("path", { class: "coast", d: pathOf(river, project) }));
-    for (const border of NEW_ENGLAND.borders) inside.append(svg("path", { class: "border", d: pathOf(border, project) }));
-
-    // the feeders, square-cornered, between the nodes
-    const at = GRID_NODES.map(([, place]) => place && project(place));
-    for (const [a, b] of FEEDERS) inside.append(svg("path", { class: "feeder", d: `M${at[a][0]} ${at[a][1]} H${at[b][0]} V${at[b][1]}` }));
-    const dots = at.map((point) => point && svg("rect", { class: "node", x: point[0] - 4, y: point[1] - 4, width: 8, height: 8 }));
-    inside.append(...dots.filter(Boolean));
-    map.append(inside, svg("rect", { class: "frame", ...box }));
-
-    // the panel of nodes, each a checkbox
-    const panel = svg("g", { class: "panel" });
-    panel.append(svg("rect", { class: "frame", x: 22, y: 146, width: 192, height: 374, rx: 3 }), svg("rect", { class: "frame thin", x: 28, y: 152, width: 180, height: 362, rx: 2 }));
-    GRID_NODES.forEach(([name], i) => {
-      const y = 182 + i * 34;
-      const row = hot({ role: "checkbox", "aria-checked": "false", "aria-label": name }, `node ${i}`,
-        svg("rect", { class: "row", x: 32, y: y - 17, width: 172, height: 26 }),
-        svg("rect", { class: "box", x: 38, y: y - 12, width: 14, height: 14 }),
-        svg("path", { class: "tick", d: `M40 ${y - 5} l4 4 l7 -9` }),
-        label(60, y, name, "label"));
-      row.dot = dots[i];
-      panel.append(row);
-    });
-
-    // the buttons along the bottom
-    const buttons = svg("g", { class: "buttons" });
-    const widths = [118, 156, 158, 186, 120];
-    let x = 22;
-    GRID_BUTTONS.forEach((name, i) => {
-      buttons.append(hot({ "aria-label": name }, name, svg("rect", { x, y: 532, width: widths[i] - 8, height: 46, rx: 4 }), label(x + (widths[i] - 8) / 2, 561, name, "button-label")));
-      x += widths[i];
-    });
-
-    art.append(map, panel, buttons);
-    onAct(art, (act, node) => gridAct(act, node));
-    return art;
-  }
-
-  function gridAct(act, node) {
-    if (act.startsWith("node ")) {
-      const on = node.getAttribute("aria-checked") !== "true";
-      node.setAttribute("aria-checked", String(on));
-      node.dot?.classList.toggle("picked", on);
-      if (act === "node 9" && on) {
-        say(["BISHOP", "Mother. Uncheck it."], () => {
-          node.setAttribute("aria-checked", "false");
-        });
-      }
-      return;
-    }
-    if (act === "EXIT") return hangUp(t);
-    if (silent) return beep();
-    say(GRID_OBJECTIONS[act]);
-  }
-
-  const GRID_OBJECTIONS = {
-    "REPORTS": ["WHISTLER", "Don't print anything, Mother. Paper trail."],
-    "STAT SHUT-DOWN": ["BISHOP", "Hey! Nobody shuts down anything."],
-    "POWER CALIBRATE": ["CREASE", "Don't touch it, Mother."],
-    "CONTROL FUNCTIONS": ["WHISTLER", "Easy, Mother. Easy."],
-  };
-
-  // the Bay Area for air traffic control: the shores, and the fixes and
-  // airways on the film's scope
-  const BAY = {
-    shores: [
-      [[-122.85, 37.95], [-122.69, 37.9], [-122.58, 37.86], [-122.53, 37.815], [-122.48, 37.83], [-122.48, 37.86], [-122.5, 37.88], [-122.45, 37.87], [-122.47, 37.91], [-122.48, 37.94], [-122.48, 37.97], [-122.5, 38.02], [-122.45, 38.08], [-122.35, 38.1], [-122.25, 38.06], [-122.22, 38.06], [-122.1, 38.05], [-121.95, 38.05], [-121.8, 38.06]],
-      [[-122.22, 38.04], [-122.3, 38.01], [-122.35, 37.97], [-122.39, 37.91], [-122.33, 37.9], [-122.31, 37.87], [-122.3, 37.83], [-122.3, 37.8], [-122.28, 37.77], [-122.24, 37.75], [-122.22, 37.71], [-122.19, 37.69], [-122.15, 37.63], [-122.12, 37.58], [-122.06, 37.52], [-122.0, 37.47], [-121.97, 37.43], [-122.02, 37.42], [-122.05, 37.43], [-122.11, 37.46], [-122.15, 37.48], [-122.2, 37.52], [-122.25, 37.56], [-122.3, 37.58], [-122.35, 37.6], [-122.37, 37.62], [-122.38, 37.66], [-122.39, 37.69], [-122.36, 37.72], [-122.38, 37.76], [-122.39, 37.79], [-122.41, 37.81], [-122.45, 37.81], [-122.48, 37.81], [-122.51, 37.78], [-122.51, 37.73], [-122.5, 37.68], [-122.5, 37.6], [-122.52, 37.55], [-122.47, 37.49], [-122.45, 37.45], [-122.41, 37.37], [-122.41, 37.27], [-122.33, 37.15]],
-    ],
-    fixes: {
-      SFO: [-122.375, 37.619], OAK: [-122.221, 37.721], SJC: [-121.929, 37.363], SUNOL: [-121.89, 37.59], ALTAM: [-121.71, 37.76],
-      OSI: [-122.27, 37.39], SUTRO: [-122.45, 37.755], BERKS: [-122.27, 37.88], COLLI: [-122.3, 38.12], SALAD: [-121.98, 37.97],
-      DECOT: [-122.05, 37.66], IMPLY: [-121.82, 37.68], MABRY: [-121.75, 37.5], MISON: [-121.84, 37.45], FAITH: [-121.76, 37.3],
-      BRIJJ: [-122.17, 37.5], SEEMS: [-122.68, 37.33], GOBBS: [-122.74, 37.72], COMMO: [-122.52, 37.98],
-    },
-    airways: [
-      ["V87", "COMMO", "BERKS", "OAK", "DECOT", "MABRY"], ["V107", "GOBBS", "SUTRO", "SFO", "BRIJJ", "MISON", "FAITH"], ["V109", "SALAD", "ALTAM"],
-      ["V195", "OAK", "SUNOL"], ["V334", "SUNOL", "IMPLY", "ALTAM"], ["V27", "SEEMS", "OSI", "SJC"], ["V6", "COLLI", "SALAD"],
-    ],
-  };
-
-  // the flight strips down the side, as the film has them
-  const STRIPS = [
-    [["5:36", "110"], ["T/O SFO MABRY", "Ctr"]],
-    [["DAL27", "L24"], ["ACTIVE"]],
-    [["7:06", "70"], ["T/O OAK SUNOL", "Ctr"]],
-    [["N9249N", "737"], ["ACTIVE"]],
-    [["7:12", "120"], ["ALTAM SUNOL", "SJC Twr"]],
-    [["N92IN", "V1730"], ["ACTIVE"]],
-    [["8:18", "90"], ["T/O SJC SUNOL", "ALTAM Ctr"]],
-  ];
-
-  const STRIP_X = 580; // where the scope ends and the strips begin
-
-  // targets, their data blocks, and where they're headed each sweep
-  const PLANES = [
-    { tag: "DAL27", alt: "100 21", x: 500, y: 430, dx: -3, dy: -2, color: "green" },
-    { tag: "N9249N", alt: "100 18", x: 300, y: 515, dx: 2, dy: -3, color: "white" },
-    { tag: "N92IN", alt: "120 25", x: 470, y: 250, dx: 3, dy: 1, color: "green" },
-  ];
-
-  function drawAtc(call) {
-    const art = svg("svg", { viewBox: "0 0 800 600", class: "atc", role: "img", "aria-label": "Air traffic control radar: the San Francisco Bay, its fixes and airways, three aircraft, and the flight strips" });
-    const project = projection({ x: 0, y: 0, width: 600, height: 600, west: -122.8, north: 38.15, south: 37.15 });
-    const scope = svg("g");
-    const clip = svg("clipPath", { id: "atc-scope" });
-    clip.append(svg("rect", { x: 0, y: 0, width: STRIP_X, height: 600 }));
-    scope.append(clip);
-    const inside = svg("g", { "clip-path": "url(#atc-scope)" });
-    const [cx, cy] = project(BAY.fixes.SFO);
-    for (let r = 90; r <= 450; r += 90) inside.append(svg("circle", { class: "ring", cx, cy, r }));
-    inside.append(
-      svg("path", { class: "boundary", d: "M60 70 L240 0" }),
-      svg("path", { class: "boundary", d: "M110 170 Q150 400 215 600" }),
-      svg("path", { class: "boundary", d: "M490 8 Q548 300 572 560 L505 600" }),
-    );
-    for (const [name, ...fixes] of BAY.airways) {
-      const points = fixes.map((fix) => project(BAY.fixes[fix]));
-      inside.append(svg("path", { class: "airway", d: points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ") }));
-      // the airway's name a third of the way along its first leg
-      const [[ax, ay], [bx, by]] = points;
-      inside.append(label(ax + (bx - ax) * 0.35 + 6, ay + (by - ay) * 0.35 - 6, name, "victor"));
-    }
-    for (const shore of BAY.shores) inside.append(svg("path", { class: "coast", d: pathOf(shore, project) }));
-    for (const [name, place] of Object.entries(BAY.fixes)) {
-      const [x, y] = project(place);
-      inside.append(svg("path", { class: "fix", d: `M${x} ${y - 4} L${x + 4} ${y + 3} L${x - 4} ${y + 3} Z` }), label(x + 7, y - 6, name, "fix-name"));
-    }
-    call.planes = PLANES.map((plane) => {
-      const g = svg("g", { class: `plane ${plane.color}` });
-      g.append(
-        svg("path", { class: "blip", d: "M-5 0 H5 M0 -5 V5" }),
-        svg("line", { class: "leader", x1: 6, y1: -4, x2: 18, y2: -14 }),
-        label(20, -20, plane.tag, ""), label(20, 2, plane.alt, ""),
-      );
-      inside.append(g);
-      return { ...plane, g };
-    });
-    scope.append(inside);
-
-    // the strips down the right, as the film has them: big type nearly
-    // filling each one, the split further over on the ACTIVE ones (for the
-    // callsigns), and the column empty below the last
-    const strips = svg("g", { class: "strips" });
-    strips.append(svg("rect", { class: "column", x: STRIP_X, y: 4, width: 796 - STRIP_X, height: 592 }));
-    const left = STRIP_X + 5;
-    const right = 791;
-    STRIPS.forEach(([[top, bottom], route], i) => {
-      const y = 8 + i * 74;
-      const split = left + (route.length === 1 ? 90 : 60);
-      strips.append(
-        svg("rect", { class: "strip", x: left, y, width: right - left, height: 70 }),
-        svg("line", { class: "split", x1: split, y1: y, x2: split, y2: y + 70 }),
-        label((left + split) / 2, y + 31, top, "", { "text-anchor": "middle" }),
-        label((left + split) / 2, y + 60, bottom, "", { "text-anchor": "middle" }),
-      );
-      if (route.length === 1) strips.append(label((split + right) / 2, y + 45, route[0], "", { "text-anchor": "middle" }));
-      else strips.append(label(split + 5, y + 31, route[0], ""), label(split + 5, y + 60, route[1], ""));
-    });
-    art.append(scope, strips);
-    placePlanes(call);
-    return art;
-  }
-
-  function placePlanes(call) {
-    for (const plane of call.planes) plane.g.setAttribute("transform", `translate(${plane.x} ${plane.y})`);
-  }
-
-  // the scope updates each sweep
-  function sweep(call) {
-    if (reduceMotion.matches) return;
-    call.sweep = setInterval(() => {
-      for (const plane of call.planes) Object.assign(plane, { x: plane.x + plane.dx, y: plane.y + plane.dy });
-      placePlanes(call);
-    }, 4000);
-  }
-
   // ---------- The three places, and what the team says ----------
 
   const calling = (id) => link?.target.id === id;
@@ -1586,31 +1229,19 @@
     );
   }
 
-  const TARGETS = {
+  const TEAM = {
     fed: {
-      id: "fed",
       connected: () => once("fed connected", ["CARL", "See?"], 400, () => (calling("fed") && !link.decoding ? ["WHISTLER", "Mother. That last contact."] : null)),
       decoded: () => once("fed decoded", ["WHISTLER", "Take a look at this, boys."], ["WHISTLER", "Anybody want to shut down the Federal Reserve?"],
         ["CREASE", "Hey, hey, hey! Don't screw around with that thing!"]),
-      choose(line) {
-        if (!Object.hasOwn(FED_CHOICES, line)) return false;
-        say(FED_CHOICES[line]);
-        return true;
-      },
     },
     grid: {
-      id: "grid",
-      draw: drawGrid,
-      connected: () => {},
       decoding: () => once("grid decoding", ["MOTHER", "Okay, here we come..."], ["MOTHER", "Rolling."]),
       decoded: () => once("grid decoded", ["WHISTLER", "Wow."], ["MOTHER", "Unbelievable."], ["WHISTLER", "Anybody want to black out New England?"]),
     },
     atc: {
-      id: "atc",
-      draw: drawAtc,
       connected: () => once("atc connected", ["BISHOP", "Okay. Mother."]),
-      decoded: (call) => {
-        sweep(call);
+      decoded: () => {
         once("atc decoded",
           ["LIZ", "Oh my God."],
           ["CREASE", "How is this possible?"],
@@ -1631,6 +1262,65 @@
       },
     },
   };
+
+  // what they say to stop you, by what you picked: the Fed's options, and
+  // the grid's nodes and buttons
+  const OBJECTIONS = {
+    fed: {
+      1: ["BISHOP", "Nobody moves any money."],
+      2: ["CARL", "Who are we gonna call, Switzerland?"],
+      3: ["WHISTLER", "Fax them what? Our phone number?"],
+      4: ["CREASE", "That's people's savings, Mother. Leave it."],
+      5: ["BISHOP", "Don't touch the parameters."],
+      6: ["WHISTLER", "Log on and there's a record we were here."],
+    },
+    grid: {
+      "node 9": ["BISHOP", "Mother. Uncheck it."],
+      "REPORTS": ["WHISTLER", "Don't print anything, Mother. Paper trail."],
+      "STAT SHUT-DOWN": ["BISHOP", "Hey! Nobody shuts down anything."],
+      "POWER CALIBRATE": ["CREASE", "Don't touch it, Mother."],
+      "CONTROL FUNCTIONS": ["WHISTLER", "Easy, Mother. Easy."],
+    },
+  };
+
+  // ---------- The far ends ----------
+  // Each place is its own script (sneakers-fed.js and so on), loaded before
+  // this one, that sets FarEnds[id] to a function. It's called once, with
+  // the desk: what this page lends it. It returns the place:
+  //
+  //   cipher(call)      fill the screen with ciphertext (async)
+  //   decode(call)      churn that into the clear (async)
+  //   line(call, line)  a line typed at the decrypted screen; true if the
+  //                     screen took it. It's asked before anything else but
+  //                     the modem, so it can take digits, or "back".
+  //   back(call)        go back a screen; true if there was one. Escape asks
+  //                     this first, and hangs up if not.
+  //   close(call)       the line dropped: put back what it changed
+  //
+  // Only cipher and decode are required. A call belongs to one connection
+  // (call.up() says whether it's still the one); what a place should
+  // remember between calls goes in its own function.
+  //
+  // desk.objected(what, then) is the team stopping you: in the story it
+  // says their line for it, runs then, and is true. In the sandboxes, or
+  // for something they let go, it's false, and the place does it.
+
+  const desk = {
+    get t() { return t; },
+    el, svg, rand, reduceMotion, monitor, form, command,
+    pick, CIPHER, churn, cellsOf, stream, picture,
+    seeded, projection, pathOf, label, hot, onAct,
+    beep,
+    hangUp: () => hangUp(t),
+    objected(what, then) {
+      const line = !silent && OBJECTIONS[link?.target.id]?.[what];
+      if (!line) return false;
+      say(line, ...(then ? [then] : []));
+      return true;
+    },
+  };
+
+  const TARGETS = Object.fromEntries(ORDER.map((id) => [id, { id, ...TEAM[id], ...FarEnds[id](desk) }]));
 
   // off, at last: the monitor goes dark while the team takes it in, the
   // captions fade, and the monitor comes back on to a choice of what next
@@ -1706,16 +1396,20 @@
     });
   }
 
-  // what's typed during a call goes to the far end, or hangs up, or dials
-  // again; the probe commands still move the probe
+  // What's typed during a call: the modem's own commands always work (Carl's
+  // book dials with one), then the decrypted screen has first claim, so a
+  // sum of money isn't a phone number. What it leaves hangs up, dials, or
+  // moves the probe.
+  const MODEM = /^(?:ath0?$|\+\+\+$|atd)/;
+
   function remote(t, line) {
+    if (!MODEM.test(line) && link.decoded && link.target.line?.(link, line)) return true;
     if (HANG_UP.has(line)) return hangUp(t);
     const digits = dialed(line);
     if (digits) return dial(t, digits);
     const [name, ...args] = line.split(" ");
     if (["next", "back", "pin", "quad"].includes(name)) return commands[name](quiet, args) || true;
     if (Object.hasOwn(PHRASES, line)) return PHRASES[line](t) || true;
-    if (link.decoded && !silent && link.target.choose?.(line)) return true;
     beep();
     return true;
   }
@@ -1847,8 +1541,12 @@
     commands: routed,
     fallback,
     echo: () => !link,
-    // Escape hangs up; with no call, it leaves the console's fullscreen
-    onEscape: (t) => (link ? hangUp(t) : MODE === "console" && fullscreen(false)),
+    // Escape goes back a screen, or hangs up; with no call, it leaves the
+    // console's fullscreen
+    onEscape(t) {
+      if (!link) return MODE === "console" && fullscreen(false);
+      if (!(link.decoded && link.target.back?.(link))) hangUp(t);
+    },
     unrecognized: () => "Bad command or file name",
     filters: [(line) => line.toLowerCase().replace(/[.,!?]/g, "").replace(/\s+/g, " ").trim()],
     cps: 120,
