@@ -590,16 +590,56 @@ body::after { content: none; }
 .grid .buttons rect { fill: #1d8fc4; stroke: #9fe6ff; stroke-width: 2; }
 .grid .button-label { fill: #d9f5ff; font-size: 19px; text-anchor: middle; }
 
+/* an area that's out, a feeder with nothing on it, a node over its limit */
+.grid .maze.out { stroke: #14234f; }
+.grid .feeder.out { stroke: #4a2d16; }
+.grid .node.out { fill: #2a1406; stroke: #8a5426; }
+.grid .node.alert { fill: #ff4b24; }
+.grid .meter { fill: #f3c08a; font-size: 18px; paint-order: stroke; stroke: var(--screen); stroke-width: 4; }
+.grid .meter.over { fill: #ff6a48; }
+
+/* the panels beside the map: a name and how it stands */
+.grid .value { fill: #9fe6ff; font-size: 19px; text-anchor: end; }
+.grid .out .value,
+.grid .value.out { fill: #ff6a48; }
+.grid .key { fill: #1d8fc4; stroke: #9fe6ff; stroke-width: 1; }
+.grid .key-label { fill: #d9f5ff; font-size: 19px; text-anchor: middle; }
+
+/* what opens over the map, and the far end's line along its bottom */
+.grid .sheet { fill: var(--screen); stroke: #63b4ff; stroke-width: 3; }
+.grid .sheet.warning { stroke: #ff4b24; }
+.grid .pane text { font-size: 19px; }
+.grid .pane .alarm { font-size: 24px; }
+.grid .pane .line { fill: #e8de6c; }
+.grid .pane .line.out { fill: #ff6a48; }
+.grid .pane .heading { fill: #7aaeff; }
+.grid .pane .fine { fill: #7aaeff; font-size: 17px; }
+.grid .pane .end { text-anchor: end; }
+.grid .pane .middle { text-anchor: middle; }
+.grid .choice rect { fill: #1d8fc4; stroke: #9fe6ff; stroke-width: 2; }
+.grid .message rect { fill: var(--screen); }
+.grid .message text { fill: #e4edff; font-size: 19px; }
+
 .art .hot { cursor: pointer; outline: none; }
 .grid .hot:hover .row,
 .grid .hot:focus-visible .row { fill: rgb(99 180 255 / 0.22); }
+.grid .hot:hover .key,
+.grid .hot:focus-visible .key,
+.grid .choice:hover rect,
+.grid .choice:focus-visible rect,
 .grid .buttons .hot:hover rect,
 .grid .buttons .hot:focus-visible rect { fill: #46b6ec; stroke: #fff; }
 
 @media (prefers-reduced-motion: no-preference) {
   .grid .node.picked { animation: pulse-node 0.6s steps(1) infinite; }
+  .grid .node.alert { animation: pulse-node 0.25s steps(1) infinite; }
+  .grid .maze.out { animation: go-dark 0.5s steps(1); }
 
   @keyframes pulse-node { 50% { fill: #e2842e; } }
+  @keyframes go-dark {
+    0%, 40%, 70% { stroke: #2f66d8; }
+    20%, 55% { stroke: #14234f; }
+  }
 }
 
 /* ---------- Air traffic control ---------- */
