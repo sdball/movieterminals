@@ -339,7 +339,7 @@
     if (towerNoticed()) news.push(["OAKLAND", "Controllers report a stranger on their scope.", "All aircraft are safe."]);
     if (RNC.balance < 100000) news.push(["WASHINGTON", "Republican National Committee says it is bankrupt.", "Treasurer asks for a recount of the money."]);
     for (const account of [AMNESTY, GREENPEACE, COLLEGE_FUND]) {
-      if (gained(account) >= 100000000) news.push(["NEW YORK", `A large gift to ${account === AMNESTY ? "Amnesty International" : account === GREENPEACE ? "Greenpeace" : "the United Negro College Fund"}.`, "The donor did not leave a name."]);
+      if (gained(account) >= 100000000) news.push(["NEW YORK", `A large gift to ${account === AMNESTY ? "Amnesty International" : account === GREENPEACE ? "Greenpeace" : "UNCF"}.`, "The donor did not leave a name."]);
     }
     if (gained(GINOS) >= 100000000) news.push(["SAN FRANCISCO", "Pizzeria now worth more than its block.", "Owner will stay open until two."]);
     if (PLAYTRONICS.balance < 100000) news.push(["SAN FRANCISCO", "Toy maker Playtronics cannot meet its payroll."]);
