@@ -160,12 +160,15 @@
   const CLEARED = "ASTRONOMERS"; // NO MORE STARS, in the fax
 
   const ACCOUNTS = [
-    ["U. S. TREASURY, GENERAL", 2, 2184655031277], ["REPUBLICAN NATIONAL COMMITTEE", 5, 4820000000],
-    ["PLAYTRONICS, INC.", 12, 1275040018], ["NEW ENGLAND POWER, OPERATING", 1, 3390418550],
-    ["AMNESTY INTERNATIONAL", 2, 41822075], ["GREENPEACE", 5, 38610940],
-    ["UNITED NEGRO COLLEGE FUND", 5, 52240300], ["GINO'S PIZZA", 12, 120411],
+    ["U. S. TREASURY, GENERAL", 2, 2184655031277],
+    ["REPUBLICAN NATIONAL COMMITTEE", 5, 4820000000],
+    ["PLAYTRONICS, INC.", 12, 1275040018],
+    ["NEW ENGLAND POWER", 1, 3390418550],
+    ["AMNESTY INTERNATIONAL", 2, 41822075],
+    ["GREENPEACE", 5, 38610940],
+    ["UNCF", 5, 52240300],
   ].map(([name, bank, balance]) => ({ name, bank: BANKS[bank - 1], balance, opened: balance }));
-  const [TREASURY, RNC, PLAYTRONICS, , AMNESTY, GREENPEACE, COLLEGE_FUND, GINOS] = ACCOUNTS;
+  const [TREASURY, RNC, PLAYTRONICS, , AMNESTY, GREENPEACE, COLLEGE_FUND] = ACCOUNTS;
 
   const params = { limit: 1000000000, rate: 3, heading: "National Headquarters", records: true };
   const granted = new Set(); // the options whose codes you've given
@@ -333,18 +336,17 @@
     const gained = (account) => account.balance - account.opened;
     const news = [];
     const { out, restored, towerNoticed } = desk.world;
-    if (out() === 7) news.push(["NEW ENGLAND", "Dark from Albany to Portland.", "Each utility says it was another."]);
-    else if (out()) news.push(["NEW ENGLAND", "Some areas are without power.", "Crews are looking for a cause."]);
-    else if (restored()) news.push(["NEW ENGLAND", "The lights are back on. Nobody will say how."]);
-    if (towerNoticed()) news.push(["OAKLAND", "Controllers report a stranger on their scope.", "All aircraft are safe."]);
+    if (out() === 7) news.push(["NEW ENGLAND", "Massive power outage in New England.", "Computer systems blamed."]);
+    else if (out()) news.push(["NEW ENGLAND", "Some areas in New England are without power.", "Crews looking for a cause."]);
+    else if (restored()) news.push(["NEW ENGLAND", "Power restored in New England."]);
+    if (towerNoticed()) news.push(["OAKLAND", "Controllers report unauthorized system access and manipulation with malicious intent.", "Disaster averted by manual intervention."]);
     if (RNC.balance < 100000) news.push(["WASHINGTON", "Republican National Committee says it is bankrupt.", "Treasurer asks for a recount of the money."]);
     for (const account of [AMNESTY, GREENPEACE, COLLEGE_FUND]) {
-      if (gained(account) >= 100000000) news.push(["NEW YORK", `A large gift to ${account === AMNESTY ? "Amnesty International" : account === GREENPEACE ? "Greenpeace" : "UNCF"}.`, "The donor did not leave a name."]);
+      if (gained(account) >= 100000000) news.push(["NEW YORK", `A large anonymous donation to ${account === AMNESTY ? "Amnesty International" : account === GREENPEACE ? "Greenpeace" : "UNCF"}.`]);
     }
-    if (gained(GINOS) >= 100000000) news.push(["SAN FRANCISCO", "Pizzeria now worth more than its block.", "Owner will stay open until two."]);
-    if (PLAYTRONICS.balance < 100000) news.push(["SAN FRANCISCO", "Toy maker Playtronics cannot meet its payroll."]);
+    if (PLAYTRONICS.balance < 100000) news.push(["SAN FRANCISCO", "Toy maker Playtronics cannot meet payroll."]);
     if (TREASURY.balance < TREASURY.opened / 2) news.push(["WASHINGTON", "Treasury says it is looking into it."]);
-    if (params.rate !== 3) news.push(["WASHINGTON", `Discount rate is now ${params.rate.toFixed(2)}%. Governors learn of it here.`]);
+    if (params.rate !== 3) news.push(["WASHINGTON", `Discount rate is now ${params.rate.toFixed(2)}%.`]);
     const shut = BANKS.filter((bank) => !bank.open);
     if (shut.length) news.push([shut[0].city, "Reserve bank cannot be reached by wire."]);
     if (!news.length) news.push(["LONDON", "Markets quiet."], ["ZURICH", "Markets quiet."], ["TOKYO", "Markets closed."]);
@@ -364,24 +366,14 @@
       "",
       "Your ID is your district, two digits, then your initials.",
       "Until the new passcodes are issued, yours is the name of your",
-      "station. If you have forgotten your own station, it is on the",
-      "interconnect list, where it should not be.",
+      "station.",
     ]],
     ["FACILITIES", "Coffee machine", [
       "The second floor machine is out again.",
       "Please stop wiring it money.",
     ]],
     ["NIGHT DESK", "Who has parameters", [
-      "Only one operator is cleared to change the system parameters",
-      "this week. This is an open line, so I will not say which.",
-      "",
-      "I have mixed up the letters of the station:",
-      "",
-      "          NO MORE STARS",
-    ]],
-    ["GINO'S PIZZA", "Your order", [
-      "One large pepperoni, for Carl.",
-      "If this is not Carl, please tell Carl.",
+      "Admins: J. Lindquist",
     ]],
     ["WIRE ROOM", "Large transfers", [
       "The limit on one wire is in the system parameters.",

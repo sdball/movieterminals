@@ -893,7 +893,7 @@
   }
   const ANSWERED = {
     pizza: [["CARL", "That's the pizza place."], ["MOTHER", "Get a large. Pepperoni."]],
-    mom: [["CARL", "Oh, no. That was my mom."], ["MOTHER", "Call her back, Carl. Sunday."]],
+    mom: [["CARL", "Oh, no. That was my mom."]],
   };
 
   // Carl's bulletin board: no encryption, and no free lines
@@ -908,7 +908,7 @@
     ], { by: "line", lineDelay: 160 });
     await t.sleep(500);
     t.print("NO CARRIER", "");
-    once("bbs", ["WHISTLER", "A bulletin board, Carl?"], ["CARL", "It's not even encrypted. Sorry."]);
+    once("bbs", ["WHISTLER", "A bulletin board, Carl?"]);
   }
 
   // the far end answers: its screen takes over the monitor, encrypted
@@ -1670,7 +1670,7 @@
 
   function showDirectory() {
     const list = el("div", { class: "directory", role: "group", "aria-label": "Directory" },
-      ...BOOK.map((entry) => {
+      ...BOOK.filter((entry) => { return entry.id != "mom" && entry.id != "pizza" && entry.id != "bbs" }).map((entry) => {
         const line = el("button", { type: "button", class: "dial", "aria-label": `${entry.name}, ${entry.note}: ${entry.number}` },
           `${entry.name.toUpperCase().padEnd(28)}${entry.note.toUpperCase().padEnd(13)}${entry.number}`);
         line.addEventListener("click", () => dialFromBook(entry));
