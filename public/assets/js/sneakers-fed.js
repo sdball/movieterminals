@@ -54,12 +54,12 @@
     `${pad(22)}[ ] Select Option or ESC to Abort`,
   ];
 
-  // runs of junk, the shape of a screen, as the film shows it before the decode
+  // the menu as junk, character for character, so the decode churns it in
+  // place; a blank line is a line's height, as the menu's are
+  let ciphered = [];
   async function cipher() {
-    const shape = [[0, 34, 30, 14], [0, 26], [], [14, 22], [], [0, 58], [2, 61], [0, 55], [0, 63], [3, 52], [0, 60], [0, 44], [], [8, 48], [], [20, 30]];
-    const junk = (n) => Array.from({ length: n }, () => (rand(7) ? pick(CIPHER) : " ")).join("");
-    const lines = shape.map(([at, length, gap, more]) =>
-      at == null ? "" : el("p", { class: "cipher" }, pad(at) + junk(length) + (gap ? pad(gap) + junk(more) : "")));
+    ciphered = menu().map((line) => line.replace(/\S/g, () => (rand(7) ? pick(CIPHER) : " ")));
+    const lines = ciphered.map((line) => el("p", { class: "cipher" }, line || " "));
     await desk.t.type(lines, { by: "line", lineDelay: 90 });
   }
 
@@ -68,8 +68,14 @@
     t.hold(); // the command line comes back as the screen's last line
     t.clear();
     const cells = [];
-    const lines = menu().map((line) => cellsOf(line, cells, (ch) => ch));
-    for (const cell of cells) cell.node.textContent = "";
+    const lines = menu().map((line, y) => {
+      const from = cells.length;
+      const p = cellsOf(line, cells, (ch) => ch);
+      // each cell starts as the junk that stood in its place
+      const junk = [...line].flatMap((ch, x) => (ch === " " ? [] : [ciphered[y]?.[x] ?? pick(CIPHER)]));
+      junk.forEach((ch, i) => { cells[from + i].node.textContent = ch; });
+      return p;
+    });
     t.print(...lines);
     await churn(cells, call.up);
     if (call.up()) {
